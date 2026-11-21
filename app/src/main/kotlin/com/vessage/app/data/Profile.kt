@@ -7,16 +7,11 @@ data class Profile(
     val model: String = "",
     val mmproj: String = "",
     val autoMmproj: Boolean = true,
-    val mmprojDevice: String = "none",
     val ctxSize: Int? = 10240,
     val batch: Int? = 512,
     val ubatch: Int? = 512,
     val threads: Int? = null,
     val threadsBatch: Int? = null,
-    val device: String = "Vulkan0",
-    val split: String = "",
-    val gpuLayers: Int? = null,
-    val cpuMoe: Int? = null,
     val flashAttn: String = "on",
     val cacheK: String = "q8_0",
     val cacheV: String = "q8_0",
@@ -34,13 +29,10 @@ data class Profile(
     val draftMin: String = "0.55",
     val reasoningFormat: String = "",
     val reasoningBudget: Int? = null,
-    val noMmprojOffload: Boolean = true,
     val chatTemplate: String = "",
     val keep: Int? = null,
     val contextShift: Boolean = false,
     val cacheReuse: Int? = null,
-    val cpuMoeAll: Boolean = false,
-    val overrideTensor: String = "",
     val nPredict: Int? = null,
     val seed: Int? = null,
     val presencePenalty: Float? = null,
@@ -56,7 +48,6 @@ data class Profile(
         }
         opt("-m", model)
         opt("--mmproj", mmproj)
-        opt("--mmproj-device", mmprojDevice)
         opt("--host", host)
         opt("--port", port)
         opt("--api-key", apiKey)
@@ -66,10 +57,6 @@ data class Profile(
         val auto = autoThreads.takeIf { it > 0 }
         opt("-t", threads ?: auto)
         opt("-tb", threadsBatch ?: threads ?: auto)
-        opt("-dev", device)
-        if (split == "layers") opt("-ngl", gpuLayers)
-        if (split == "tensor") opt("-ngl", gpuLayers ?: 999)
-        if (split == "layers") opt("-ncmoe", cpuMoe)
         opt("-fa", flashAttn)
         opt("-ctk", cacheK)
         opt("-ctv", cacheV)
@@ -88,13 +75,10 @@ data class Profile(
         if (thinking == "off") opt("--reasoning", "off")
         opt("--reasoning-format", reasoningFormat)
         opt("--reasoning-budget", reasoningBudget)
-        if (noMmprojOffload) add("--no-mmproj-offload")
         opt("--chat-template", chatTemplate)
         opt("--keep", keep)
         if (contextShift) add("--context-shift")
         opt("--cache-reuse", cacheReuse)
-        if (split == "layers" && cpuMoeAll) add("--cpu-moe")
-        if (split == "tensor") opt("-ot", overrideTensor)
         opt("-n", nPredict)
         opt("-s", seed)
         opt("--presence-penalty", presencePenalty)
@@ -141,12 +125,12 @@ fun profileFromCommand(text: String, base: Profile): Profile? {
     val first = tokens.indexOfFirst { it.startsWith("-") }
     if (first < 0) return null
     var p = base.copy(
-        ctxSize = null, batch = null, ubatch = null, threads = null, threadsBatch = null, gpuLayers = null, cpuMoe = null,
+        ctxSize = null, batch = null, ubatch = null, threads = null, threadsBatch = null,
         flashAttn = "", cacheK = "", cacheV = "", parallel = null, jinja = false, loadMode = "", temp = null, topK = null, topP = null,
         minP = null, repeatPenalty = null, specType = "", draftModel = "", draftMax = "", draftMin = "", reasoningFormat = "",
-        reasoningBudget = null, noMmprojOffload = false, chatTemplate = "", keep = null, contextShift = false, cacheReuse = null,
-        cpuMoeAll = false, overrideTensor = "", split = "", nPredict = null, seed = null, presencePenalty = null, frequencyPenalty = null,
-        repeatLastN = null, mmprojDevice = "", device = "", extraArgs = "",
+        reasoningBudget = null, chatTemplate = "", keep = null, contextShift = false, cacheReuse = null,
+        nPredict = null, seed = null, presencePenalty = null, frequencyPenalty = null,
+        repeatLastN = null, extraArgs = "",
     )
     val extra = mutableListOf<String>()
     var i = first
@@ -158,16 +142,14 @@ fun profileFromCommand(text: String, base: Profile): Profile? {
         fun num() = v?.toFloatOrNull()
         var used = true
         when (flag) {
-            "-m", "--model", "--mmproj", "--host", "--port", "--api-key" -> {}
-            "--mmproj-device" -> p = p.copy(mmprojDevice = v.orEmpty())
+            "-m", "--model", "--mmproj", "--host", "--port", "--api-key", "--mmproj-device", "-dev", "--device",
+            "-ngl", "--gpu-layers", "--n-gpu-layers", "-ncmoe", "--n-cpu-moe", "-ot", "--override-tensor" -> {}
+            "--no-mmproj-offload", "--cpu-moe" -> used = false
             "-c", "--ctx-size" -> p = p.copy(ctxSize = int())
             "-b", "--batch-size" -> p = p.copy(batch = int())
             "-ub", "--ubatch-size" -> p = p.copy(ubatch = int())
             "-t", "--threads" -> p = p.copy(threads = int())
             "-tb", "--threads-batch" -> p = p.copy(threadsBatch = int())
-            "-dev", "--device" -> p = p.copy(device = v.orEmpty())
-            "-ngl", "--gpu-layers", "--n-gpu-layers" -> p = p.copy(gpuLayers = int(), split = p.split.ifEmpty { "layers" })
-            "-ncmoe", "--n-cpu-moe" -> p = p.copy(cpuMoe = int(), split = p.split.ifEmpty { "layers" })
             "-fa", "--flash-attn" -> p = p.copy(flashAttn = v.orEmpty())
             "-ctk", "--cache-type-k" -> p = p.copy(cacheK = v.orEmpty())
             "-ctv", "--cache-type-v" -> p = p.copy(cacheV = v.orEmpty())
@@ -188,7 +170,6 @@ fun profileFromCommand(text: String, base: Profile): Profile? {
             "--chat-template" -> p = p.copy(chatTemplate = v.orEmpty())
             "--keep" -> p = p.copy(keep = int())
             "--cache-reuse" -> p = p.copy(cacheReuse = int())
-            "-ot", "--override-tensor" -> p = p.copy(overrideTensor = v.orEmpty(), split = "tensor")
             "-n", "--predict", "--n-predict" -> p = p.copy(nPredict = int())
             "-s", "--seed" -> p = p.copy(seed = int())
             "--presence-penalty" -> p = p.copy(presencePenalty = num())
@@ -196,9 +177,7 @@ fun profileFromCommand(text: String, base: Profile): Profile? {
             "--repeat-last-n" -> p = p.copy(repeatLastN = int())
             "--jinja" -> { p = p.copy(jinja = true); used = false }
             "--no-jinja" -> { p = p.copy(jinja = false); used = false }
-            "--no-mmproj-offload" -> { p = p.copy(noMmprojOffload = true); used = false }
             "--context-shift" -> { p = p.copy(contextShift = true); used = false }
-            "--cpu-moe" -> { p = p.copy(cpuMoeAll = true, split = p.split.ifEmpty { "layers" }); used = false }
             else -> {
                 extra += flag
                 if (v != null) { extra += if (v.contains(' ')) "\"$v\"" else v } else used = false

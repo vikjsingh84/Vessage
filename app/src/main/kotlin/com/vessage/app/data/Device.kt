@@ -35,18 +35,6 @@ object Device {
             .flatMap { it.inetAddresses.toList() }
             .firstOrNull { it is java.net.Inet4Address && !it.isLoopbackAddress }?.hostAddress
     }.getOrNull()
-
-    fun gpuDevices(context: Context): List<Pair<String, String>> = runCatching {
-        val libDir = context.applicationInfo.nativeLibraryDir
-        val pb = ProcessBuilder("$libDir/libllama-server.so", "--list-devices").redirectErrorStream(true)
-        pb.environment()["LD_LIBRARY_PATH"] = libDir
-        val p = pb.start()
-        val lines = p.inputStream.bufferedReader().readLines()
-        p.waitFor()
-        lines.mapNotNull { deviceLine.find(it) }.map { it.groupValues[1] to it.groupValues[2] }
-    }.getOrDefault(emptyList())
-
-    private val deviceLine = Regex("""^\s+(\w+): (.+?)(?: \(.*)?$""")
 }
 
 enum class Fit { Fits, Tight, WontFit }

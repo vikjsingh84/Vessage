@@ -3,8 +3,7 @@
 [![license](https://img.shields.io/badge/license-MIT%20%2B%20Commercial-blue.svg)](#license)
 
 Run large language models privately on your Android phone. Vessage bundles
-[llama.cpp](https://github.com/ggml-org/llama.cpp) and runs GGUF models on the device, with
-Vulkan GPU acceleration and a CPU fallback.
+[llama.cpp](https://github.com/ggml-org/llama.cpp) and runs GGUF models on the device's CPU.
 
 ## Features
 
@@ -16,7 +15,7 @@ Vulkan GPU acceleration and a CPU fallback.
 - **Model hub**: browse and download GGUF models from Hugging Face, with verified and
   resumable downloads in the background. Split models are grouped together.
 - **Your own models**: load GGUF files you already have from any folder on the phone.
-- **Per-model settings**: device (Vulkan GPU or CPU), GPU/CPU split, context, sampling,
+- **Per-model settings**: threads, context, sampling,
   KV cache type, speculative decoding (MTP with an n-gram fallback, or a draft model) and
   extra llama-server arguments.
 - **OpenAI-compatible server**: other devices on your network can use the loaded model
@@ -31,10 +30,9 @@ Vulkan GPU acceleration and a CPU fallback.
 ## Building
 
 Requires JDK 17, the Android SDK with an NDK and CMake (path in `local.properties` as
-`sdk.dir=...`), and Visual Studio Build Tools with "Desktop development with C++" for the
-Vulkan shader build.
+`sdk.dir=...`).
 
-Build llama.cpp for Android (clones llama.cpp and the Vulkan headers on the first run):
+Build llama.cpp for Android (clones llama.cpp on the first run):
 
 ```powershell
 ./build-native.ps1             # update llama.cpp and build

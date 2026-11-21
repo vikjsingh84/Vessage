@@ -28,7 +28,6 @@ import com.vessage.app.engine.Engine
 import com.vessage.app.engine.EngineState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.isActive
@@ -50,9 +49,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val totalRam = Device.totalRam(app)
     val bigCores = Device.bigCores()
     private val noMtp = mutableSetOf<String>()
-    private val noGpu = mutableSetOf<String>()
-    var gpuDevices by mutableStateOf<List<Pair<String, String>>?>(null)
-        private set
     val llamaBuild: String = runCatching { app.assets.open("llama-build.txt").bufferedReader().readText() }.getOrDefault("")
 
     private var tabState = mutableStateOf(Tab.Chat)
@@ -107,7 +103,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private var job: Job? = null
 
     init {
-        viewModelScope.launch(Dispatchers.IO) { gpuDevices = Device.gpuDevices(app) }
         viewModelScope.launch {
             snapshotFlow { Downloads.finished }.drop(1).collect {
                 refreshModels()
@@ -315,11 +310,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun runtimeProfile(p: Profile, budget: Int): Profile {
-        val gpus = gpuDevices
-        val usable = p.device == "" || p.device == "none" || gpus == null || gpus.any { it.first == p.device }
-        var run = if (usable && p.model !in noGpu) p else p.copy(device = "none")
+        var run = p
         if (run.specType == "draft-mtp" && run.model in noMtp) run = run.copy(specType = "ngram-mod", draftMax = "", draftMin = "", extraArgs = "${run.extraArgs} --spec-ngram-mod-n-min 64 --spec-ngram-mod-n-max 96 --spec-ngram-mod-n-match 24".trim())
-        if (run.device.startsWith("Vulkan")) run = run.copy(cacheK = if (run.cacheK == "q8_0") "f16" else run.cacheK, cacheV = if (run.cacheV == "q8_0") "f16" else run.cacheV)
         val threads = (run.threads?.takeIf { it > 0 } ?: budget).coerceAtMost(budget)
         return run.copy(threads = threads, threadsBatch = (run.threadsBatch?.takeIf { it > 0 } ?: threads).coerceAtMost(budget))
     }
@@ -349,10 +341,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         messages.forEach { add(ChatTurn(it.role, it.content, it.images.toList())) }
     }
 
-    private fun isGpuGarbage(reply: Message): Boolean =
-        profile.device.startsWith("Vulkan") && profile.model !in noGpu &&
-            reply.content.length >= 16 && reply.content.all { it == '0' || it.isWhitespace() }
-
     fun send() {
         val text = draft
         if ((text.isBlank() && pendingImages.isEmpty()) || generating) return
@@ -377,20 +365,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 ChatClient.stream(Engine.port, Engine.apiKey, turns, profile.thinking, online).collect { e ->
                     when (e) {
                         is ChatEvent.Searching -> reply.thinking += (if (reply.thinking.isNotEmpty() && !reply.thinking.endsWith("\n")) "\n" else "") + e.label + "\n"
-                        is ChatEvent.Content -> {
-                            reply.content += e.text
-                            if (isGpuGarbage(reply)) {
-                                noGpu += profile.model
-                                messages.remove(reply)
-                                messages.remove(sent)
-                                draft = sent.content
-                                pendingImages.addAll(sent.images)
-                                notice = "The GPU produced invalid output for this model. Reloaded on CPU, send your message again."
-                                stopGenerating()
-                                load()
-                                return@collect
-                            }
-                        }
+                        is ChatEvent.Content -> reply.content += e.text
                         is ChatEvent.Thinking -> reply.thinking += e.text
                         is ChatEvent.Stats -> reply.stats = "%.1f tok/s · %d tokens".format(e.tokensPerSecond, e.tokens)
                     }

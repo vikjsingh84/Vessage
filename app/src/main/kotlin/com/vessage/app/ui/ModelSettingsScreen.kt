@@ -59,8 +59,6 @@ fun ModelSettingsScreen(vm: AppViewModel, path: String) {
                     Chip("None", p.mmproj.isBlank()) { set(p.copy(mmproj = "", autoMmproj = false)); if (loaded) vm.load() }
                     projectors.forEach { m -> Chip(m.name, p.mmproj == m.file.absolutePath) { set(p.copy(mmproj = m.file.absolutePath, autoMmproj = true)); if (loaded) vm.load() } }
                 }
-                Choice("Projector device (--mmproj-device)", listOf("" to "Default", "none" to "CPU"), p.mmprojDevice) { set(p.copy(mmprojDevice = it)) }
-                Toggle("Keep projector on CPU (--no-mmproj-offload)", p.noMmprojOffload) { set(p.copy(noMmprojOffload = it)) }
                 Toggle("Jinja chat template (--jinja)", p.jinja) { set(p.copy(jinja = it)) }
                 TextSetting("Chat template override (--chat-template)", p.chatTemplate) { set(p.copy(chatTemplate = it)) }
                 Choice("Load mode (--load-mode)", listOf("" to "Auto", "mmap" to "mmap", "mlock" to "mlock", "none" to "None"), p.loadMode) { set(p.copy(loadMode = it)) }
@@ -79,25 +77,9 @@ fun ModelSettingsScreen(vm: AppViewModel, path: String) {
             }
         }
         item {
-            Section("CPU / GPU") {
+            Section("CPU") {
                 IntSetting("Threads (-t)", p.threads, "Auto (${vm.bigCores})") { set(p.copy(threads = it)) }
                 IntSetting("Batch threads (-tb)", p.threadsBatch, "Same as threads") { set(p.copy(threadsBatch = it)) }
-                Choice("Device (-dev)", listOf("none" to "CPU") + vm.gpuDevices.orEmpty().map { it.first to "GPU (${it.first})" } + ("" to "Auto"), p.device) { set(p.copy(device = it)) }
-                Choice("GPU / CPU split", listOf("" to "Off", "layers" to "By layers", "tensor" to "By tensor"), p.split) { set(p.copy(split = it)) }
-                if (p.split == "layers") {
-                    IntSetting("GPU layers (-ngl)", p.gpuLayers) { set(p.copy(gpuLayers = it)) }
-                    IntSetting("MoE layers on CPU (-ncmoe)", p.cpuMoe) { set(p.copy(cpuMoe = it)) }
-                    Toggle("All MoE experts on CPU (--cpu-moe)", p.cpuMoeAll) { set(p.copy(cpuMoeAll = it)) }
-                }
-                if (p.split == "tensor") {
-                    IntSetting("GPU layers (-ngl)", p.gpuLayers, "All") { set(p.copy(gpuLayers = it)) }
-                    Choice(
-                        "Tensors on CPU (-ot)",
-                        listOf("blk\\..*\\.ffn_.*=CPU" to "Feed-forward", "\\.ffn_.*_exps\\.=CPU" to "MoE experts", "blk\\..*\\.attn_.*=CPU" to "Attention"),
-                        p.overrideTensor,
-                    ) { set(p.copy(overrideTensor = it)) }
-                    TextSetting("Override tensor (-ot)", p.overrideTensor) { set(p.copy(overrideTensor = it)) }
-                }
                 Choice("Flash attention (-fa)", listOf("" to "Default", "on" to "On", "off" to "Off", "auto" to "Auto"), p.flashAttn) { set(p.copy(flashAttn = it)) }
             }
         }
