@@ -37,7 +37,7 @@ fun SettingsScreen(vm: AppViewModel) {
         item {
             Tile {
                 SectionTitle("Appearance")
-                Segmented(listOf("system" to "System", "light" to "Light", "dark" to "Dark"), vm.theme, vm::changeTheme)
+                Segmented(listOf("system" to "System", "light" to "Light", "dark" to "Dark"), vm.theme, { vm.theme = it })
             }
         }
         item {
@@ -51,7 +51,7 @@ fun SettingsScreen(vm: AppViewModel) {
                 Text("Unload when leaving the app", color = t.secondary, fontSize = 14.sp, modifier = Modifier.padding(top = 16.dp, bottom = 8.dp))
                 Segmented(
                     listOf("off" to "Off", "on" to "On"),
-                    if (vm.unloadBackground) "on" else "off", { vm.changeUnloadBackground(it == "on") },
+                    if (vm.unloadBackground) "on" else "off", { vm.unloadBackground = it == "on" },
                 )
                 Text(
                     "Unloading stops the engine, frees its memory and lets the phone cool down.",
@@ -65,18 +65,18 @@ fun SettingsScreen(vm: AppViewModel) {
                 Text("Let other devices on your network use the loaded model through the OpenAI-compatible API.", color = t.secondary, fontSize = 14.sp, modifier = Modifier.padding(bottom = 8.dp))
                 Segmented(
                     listOf("local" to "This phone only", "network" to "Network"),
-                    if (vm.serverExpose) "network" else "local", { vm.changeServerExpose(it == "network") },
+                    if (vm.serverExpose) "network" else "local", { vm.serverExpose = it == "network" },
                 )
                 var port by remember { mutableStateOf(vm.serverPort.toString()) }
                 Box(Modifier.padding(top = 12.dp)) {
                     Field(
-                        port, { port = it; it.trim().toIntOrNull()?.takeIf { n -> n in 1024..65535 }?.let(vm::changeServerPort) },
+                        port, { port = it; it.trim().toIntOrNull()?.takeIf { n -> n in 1024..65535 }?.let { n -> vm.serverPort = n } },
                         label = "Port", placeholder = "8080", keyboard = KeyboardType.Number,
                         invalid = port.trim().toIntOrNull()?.let { it !in 1024..65535 } ?: true,
                     )
                 }
                 Box(Modifier.padding(top = 12.dp)) {
-                    Field(vm.apiKey, vm::changeApiKey, label = "API key", placeholder = "Optional")
+                    Field(vm.apiKey, { vm.apiKey = it }, label = "API key", placeholder = "Optional")
                 }
                 Text(
                     if (vm.serverExpose) "Address: http://${Device.localAddress() ?: "this phone's IP"}:${vm.serverPort}/v1" else "Address: http://127.0.0.1:${vm.serverPort}/v1",

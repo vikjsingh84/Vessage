@@ -45,7 +45,7 @@ class Message(val role: String, content: String = "", thinking: String = "") {
 
 class AppViewModel(app: Application) : AndroidViewModel(app) {
     val settings = AppSettings(app)
-    val store = ModelStore(app) { settings.modelsDir() }
+    val store = ModelStore(app) { settings.modelsDir }
     val totalRam = Device.totalRam(app)
     val bigCores = Device.bigCores()
     private val noMtp = mutableSetOf<String>()
@@ -55,31 +55,21 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var tab: Tab
         get() = tabState.value
         set(value) { tabState.value = value; notice = ""; editing = null }
-    var theme by mutableStateOf(settings.theme())
-        private set
-    var profiles by mutableStateOf(settings.profiles())
-        private set
-    var activeModel by mutableStateOf(settings.activeModel())
-        private set
+    var theme by settings::theme
+    var unloadBackground by settings::unloadBackground
+    var serverPort by settings::serverPort
+    var serverExpose by settings::serverExpose
+    var apiKey by settings::apiKey
+    val profiles: Map<String, Profile> get() = settings.profiles
+    val activeModel: String get() = settings.activeModel
+    val unloadIdle: Int get() = settings.unloadIdle
+    val modelsDir: String get() = settings.modelsDir
     var models by mutableStateOf(store.list())
         private set
     var importProgress by mutableStateOf<Float?>(null)
         private set
     var notice by mutableStateOf("")
     var editing by mutableStateOf<String?>(null)
-    var unloadIdle by mutableStateOf(settings.unloadIdle().also { Engine.idleMinutes = it })
-        private set
-    var unloadBackground by mutableStateOf(settings.unloadBackground())
-        private set
-
-    var serverPort by mutableStateOf(settings.serverPort())
-        private set
-    var serverExpose by mutableStateOf(settings.serverExpose())
-        private set
-    var apiKey by mutableStateOf(settings.apiKey())
-        private set
-    var modelsDir by mutableStateOf(settings.modelsDir())
-        private set
     val pendingImages = mutableStateListOf<String>()
 
     var hubQuery by mutableStateOf("")
@@ -103,6 +93,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private var job: Job? = null
 
     init {
+        Engine.idleMinutes = unloadIdle
         viewModelScope.launch {
             snapshotFlow { Downloads.finished }.drop(1).collect {
                 refreshModels()
@@ -122,15 +113,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     val profile: Profile get() = profiles[activeModel] ?: Profile(model = activeModel)
 
-    fun changeTheme(value: String) {
-        theme = value
-        settings.setTheme(value)
-    }
-
     fun updateProfile(p: Profile) {
         if (p.model.isBlank()) return
-        profiles = profiles + (p.model to p)
-        settings.setProfiles(profiles)
+        settings.profiles = profiles + (p.model to p)
     }
 
     fun refreshModels() {
@@ -154,8 +139,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             }
             return
         }
-        activeModel = path
-        settings.setActiveModel(path)
+        settings.activeModel = path
         if (path !in profiles) updateProfile(Profile(model = path))
         load()
         tab = Tab.Chat
@@ -169,14 +153,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun deleteModel(m: LocalModel) {
         val path = m.file.absolutePath
         store.delete(m)
-        profiles = (profiles - path).mapValues { (_, p) ->
+        settings.profiles = (profiles - path).mapValues { (_, p) ->
             p.copy(mmproj = p.mmproj.takeIf { it != path }.orEmpty(), draftModel = p.draftModel.takeIf { it != path }.orEmpty())
         }
-        settings.setProfiles(profiles)
-        if (activeModel == path) {
-            activeModel = ""
-            settings.setActiveModel("")
-        }
+        if (activeModel == path) settings.activeModel = ""
         refreshModels()
     }
 
@@ -187,14 +167,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun changeUnloadIdle(minutes: Int) {
-        unloadIdle = minutes
+        settings.unloadIdle = minutes
         Engine.idleMinutes = minutes
-        settings.setUnloadIdle(minutes)
-    }
-
-    fun changeUnloadBackground(value: Boolean) {
-        unloadBackground = value
-        settings.setUnloadBackground(value)
     }
 
     var picking = false
@@ -220,24 +194,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun changeServerPort(value: Int) {
-        serverPort = value
-        settings.setServerPort(value)
-    }
-
-    fun changeServerExpose(value: Boolean) {
-        serverExpose = value
-        settings.setServerExpose(value)
-    }
-
-    fun changeApiKey(value: String) {
-        apiKey = value
-        settings.setApiKey(value)
-    }
-
     fun changeModelsDir(value: String) {
-        modelsDir = value.trim()
-        settings.setModelsDir(modelsDir)
+        settings.modelsDir = value.trim()
         refreshModels()
     }
 
@@ -326,7 +284,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         notice = ""
         val budget = maxOf(1, bigCores * 9 / 10)
         val host = if (serverExpose) "0.0.0.0" else "127.0.0.1"
-        Engine.start(getApplication(), runtimeProfile(profile, budget).args(host, serverPort, apiKey, budget), serverPort, apiKey)
+        Engine.start(getApplication(), runtimeProfile(profile, budget).args(host, serverPort, apiKey), serverPort, apiKey)
     }
 
     fun unload() {
@@ -373,12 +331,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: Exception) {
                 if (e !is CancellationException && isActive) reply.content = (reply.content + "\n\n" + (e.message ?: "Generation failed")).trim()
             } finally {
-                if (job === coroutineContext[Job]) {
-                    job = null
-                    generating = false
-                    Engine.busy = false
-                    Engine.touch()
-                }
+                if (job === coroutineContext[Job]) finishGenerating()
             }
         }
         job = current
@@ -387,6 +340,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun stopGenerating() {
         job?.cancel()
+        finishGenerating()
+    }
+
+    private fun finishGenerating() {
         job = null
         generating = false
         Engine.busy = false

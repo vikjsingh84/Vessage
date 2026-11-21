@@ -43,6 +43,8 @@ object Engine {
 
     var port: Int = 0
         private set
+    var apiKey: String = ""
+        private set
     @Volatile var idleMinutes: Int = 0
     @Volatile var busy: Boolean = false
     @Volatile private var lastUse: Long = 0L
@@ -50,9 +52,6 @@ object Engine {
     fun touch() {
         lastUse = System.currentTimeMillis()
     }
-
-    var apiKey: String = ""
-        private set
 
     fun start(context: Context, args: List<String>, port: Int, apiKey: String) {
         val old = halt()

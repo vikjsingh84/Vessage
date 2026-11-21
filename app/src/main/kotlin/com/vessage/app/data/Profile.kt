@@ -41,7 +41,7 @@ data class Profile(
     val thinking: String = "auto",
     val extraArgs: String = "",
 ) {
-    fun args(host: String, port: Int, apiKey: String, autoThreads: Int): List<String> = buildList {
+    fun args(host: String, port: Int, apiKey: String): List<String> = buildList {
         fun opt(flag: String, value: Any?) {
             val v = value?.toString()?.trim().orEmpty()
             if (v.isNotEmpty()) { add(flag); add(v) }
@@ -54,9 +54,8 @@ data class Profile(
         opt("-c", ctxSize)
         opt("-b", batch)
         opt("-ub", ubatch)
-        val auto = autoThreads.takeIf { it > 0 }
-        opt("-t", threads ?: auto)
-        opt("-tb", threadsBatch ?: threads ?: auto)
+        opt("-t", threads)
+        opt("-tb", threadsBatch ?: threads)
         opt("-fa", flashAttn)
         opt("-ctk", cacheK)
         opt("-ctv", cacheV)
@@ -106,7 +105,7 @@ fun splitArgs(text: String): List<String> {
 }
 
 fun Profile.command(): String =
-    (listOf("llama-server") + args("0.0.0.0", 8080, "", 0).filter { it.isNotEmpty() }.let { a ->
+    (listOf("llama-server") + args("0.0.0.0", 8080, "").filter { it.isNotEmpty() }.let { a ->
         val skip = setOf("--host", "--port", "--api-key")
         buildList {
             var i = 0

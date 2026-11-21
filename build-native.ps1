@@ -22,6 +22,8 @@ if (-not (Test-Path $src)) {
 }
 
 if ($Clean -and (Test-Path $out)) { Remove-Item $out -Recurse -Force }
+$bin = Join-Path $out 'bin'
+if (Test-Path $bin) { Get-ChildItem $bin -Filter '*.so' | Remove-Item -Force }
 
 & $cmake -S $src -B $out -G Ninja "-DCMAKE_MAKE_PROGRAM=$ninja" `
     "-DCMAKE_TOOLCHAIN_FILE=$($ndk.FullName)\build\cmake\android.toolchain.cmake" `
@@ -41,6 +43,8 @@ New-Item -ItemType Directory -Force $jni | Out-Null
 Get-ChildItem (Join-Path $out 'bin') -Filter '*.so' | Copy-Item -Destination $jni
 Copy-Item (Join-Path $out 'bin\llama-server') (Join-Path $jni 'libllama-server.so')
 Copy-Item (Join-Path $ndk.FullName 'toolchains\llvm\prebuilt\windows-x86_64\sysroot\usr\lib\aarch64-linux-android\libc++_shared.so') $jni
+$gpu = Get-ChildItem $jni -Filter 'libggml-*.so' | Where-Object { $_.Name -notmatch '^libggml-(base|cpu)' }
+if ($gpu) { throw "Unexpected GPU backend libraries: $($gpu.Name -join ', ')" }
 
 $strip = Join-Path $ndk.FullName 'toolchains\llvm\prebuilt\windows-x86_64\bin\llvm-strip.exe'
 Get-ChildItem $jni -Filter '*.so' | ForEach-Object { & $strip --strip-unneeded $_.FullName }

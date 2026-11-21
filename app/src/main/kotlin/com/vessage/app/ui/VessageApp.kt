@@ -84,10 +84,10 @@ private fun Menu(vm: AppViewModel, modifier: Modifier) {
             contentAlignment = Alignment.Center,
         ) { Icon(Icons.Filled.Menu, "Menu", tint = t.label, modifier = Modifier.size(24.dp)) }
         DropdownMenu(open, { open = false }, containerColor = t.material) {
-            MenuItem("New chat", Icons.Filled.Add) { open = false; vm.newChat(); vm.editing = null; vm.tab = Tab.Chat }
-            MenuItem("Hub", Icons.Filled.Search) { open = false; vm.editing = null; vm.tab = Tab.Hub }
-            MenuItem("Models", Icons.Filled.List) { open = false; vm.editing = null; vm.tab = Tab.Models }
-            MenuItem("Settings", Icons.Filled.Settings) { open = false; vm.editing = null; vm.tab = Tab.Settings }
+            MenuItem("New chat", Icons.Filled.Add) { open = false; vm.newChat(); vm.tab = Tab.Chat }
+            MenuItem("Hub", Icons.Filled.Search) { open = false; vm.tab = Tab.Hub }
+            MenuItem("Models", Icons.Filled.List) { open = false; vm.tab = Tab.Models }
+            MenuItem("Settings", Icons.Filled.Settings) { open = false; vm.tab = Tab.Settings }
         }
     }
 }
