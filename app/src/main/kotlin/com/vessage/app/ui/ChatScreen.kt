@@ -53,7 +53,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.vessage.app.AppViewModel
 import com.vessage.app.Message
+import com.vessage.app.Tab
 import com.vessage.app.data.ImageCodec
+import com.vessage.app.data.RemoteModel
 import com.vessage.app.engine.Engine
 import com.vessage.app.engine.EngineState
 import java.io.File
@@ -70,15 +72,18 @@ fun ChatScreen(vm: AppViewModel) {
     Column(Modifier.fillMaxSize()) {
         Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Chat", color = t.label, fontSize = 34.sp, fontWeight = FontWeight.Bold, letterSpacing = (-1.2).sp, modifier = Modifier.weight(1f))
+                Text("Chat", color = t.label, fontSize = 34.sp, fontWeight = FontWeight.Bold, letterSpacing = (-1.2).sp)
+                if (vm.incognito) Pill("Incognito", Tone.Purple, Modifier.padding(start = 10.dp))
             }
-            EngineBar(vm, state)
-            if (vm.activeModel.isNotBlank()) {
+            val server = vm.remote
+            if (server != null) ServerBar(vm, server) else EngineBar(vm, state)
+            if (server == null && vm.activeModel.isNotBlank()) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Thinking", color = t.secondary, fontSize = 14.sp)
+                    Text("Thinking", color = t.secondary, fontSize = 14.sp, modifier = Modifier.weight(1f))
                     Segmented(
-                        listOf("auto" to "Auto", "off" to "Off", "low" to "Low", "medium" to "Med", "high" to "High"),
-                        vm.profile.thinking, vm::setThinking, Modifier.weight(1f),
+                        listOf("off" to "Off", "on" to "On"),
+                        if (vm.profile.effort == "off") "off" else "on", { vm.setThinkingOn(it == "on") }, Modifier.width(140.dp),
+                        enabled = !vm.generating && state !is EngineState.Loading,
                     )
                 }
             }
@@ -86,14 +91,37 @@ fun ChatScreen(vm: AppViewModel) {
         }
         if (vm.messages.isEmpty()) {
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                Empty(if (state is EngineState.Ready) "Ask anything." else "Load a model to start chatting.")
+                Empty(
+                    when {
+                        vm.remote == null && state !is EngineState.Ready -> "Load a model to start chatting."
+                        vm.incognito -> "Incognito chat. Nothing here is saved."
+                        else -> "Ask anything."
+                    },
+                )
             }
         } else {
             LazyColumn(Modifier.weight(1f), state = list, contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 items(vm.messages) { Bubble(it) }
             }
         }
-        Composer(vm, enabled = (state as? EngineState.Ready)?.model == vm.profile.model.let { File(it).name })
+        Composer(vm, enabled = vm.remote != null || (state as? EngineState.Ready)?.model == vm.profile.model.let { File(it).name })
+    }
+}
+
+@Composable
+private fun ServerBar(vm: AppViewModel, server: RemoteModel) {
+    val t = LocalTokens.current
+    Tile(padding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(server.label, color = t.label, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.clickable { vm.tab = Tab.Models })
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Pill("Server", Tone.Purple)
+                    Text(server.host, color = t.secondary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            Box(Modifier.width(104.dp)) { AppButton("Disconnect", { vm.stopRemote() }, kind = ButtonKind.Ghost) }
+        }
     }
 }
 

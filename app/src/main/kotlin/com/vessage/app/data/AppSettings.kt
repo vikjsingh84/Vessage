@@ -25,6 +25,11 @@ class AppSettings(context: Context) {
         { p.getString("model.profiles", null)?.let { runCatching { json.decodeFromString<Map<String, Profile>>(it) }.getOrNull() }.orEmpty() },
         { putString("model.profiles", json.encodeToString(it)) },
     )
+    var activeRemote by string("remote.active", "")
+    var remotes: List<RemoteModel> by pref(
+        { p.getString("remote.models", null)?.let { runCatching { json.decodeFromString<List<RemoteModel>>(it) }.getOrNull() }.orEmpty() },
+        { putString("remote.models", json.encodeToString(it)) },
+    )
 
     private fun string(key: String, default: String) = pref({ p.getString(key, default) ?: default }, { putString(key, it) })
     private fun int(key: String, default: Int) = pref({ p.getInt(key, default) }, { putInt(key, it) })

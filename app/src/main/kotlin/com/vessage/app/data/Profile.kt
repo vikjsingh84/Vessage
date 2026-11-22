@@ -25,8 +25,8 @@ data class Profile(
     val repeatPenalty: Float? = null,
     val specType: String = "draft-mtp",
     val draftModel: String = "",
-    val draftMax: String = "2.55",
-    val draftMin: String = "0.55",
+    val draftMax: String = "2",
+    val draftMin: String = "0",
     val reasoningFormat: String = "",
     val reasoningBudget: Int? = null,
     val chatTemplate: String = "",
@@ -39,8 +39,11 @@ data class Profile(
     val frequencyPenalty: Float? = null,
     val repeatLastN: Int? = null,
     val thinking: String = "auto",
+    val thinkingOn: Boolean = true,
     val extraArgs: String = "",
 ) {
+    val effort: String get() = if (!thinkingOn || thinking == "off") "off" else thinking
+
     fun args(host: String, port: Int, apiKey: String): List<String> = buildList {
         fun opt(flag: String, value: Any?) {
             val v = value?.toString()?.trim().orEmpty()
@@ -71,7 +74,7 @@ data class Profile(
         opt("-md", draftModel)
         opt("--spec-draft-n-max", draftMax)
         opt("--spec-draft-n-min", draftMin)
-        if (thinking == "off") opt("--reasoning", "off")
+        if (effort == "off") opt("--reasoning", "off")
         opt("--reasoning-format", reasoningFormat)
         opt("--reasoning-budget", reasoningBudget)
         opt("--chat-template", chatTemplate)
@@ -163,7 +166,7 @@ fun profileFromCommand(text: String, base: Profile): Profile? {
             "-md", "--model-draft" -> p = p.copy(draftModel = v.orEmpty())
             "--spec-draft-n-max" -> p = p.copy(draftMax = v.orEmpty())
             "--spec-draft-n-min" -> p = p.copy(draftMin = v.orEmpty())
-            "--reasoning" -> p = p.copy(thinking = if (v == "off") "off" else if (p.thinking == "off") "auto" else p.thinking)
+            "--reasoning" -> p = p.copy(thinkingOn = v != "off", thinking = if (p.thinking == "off") "auto" else p.thinking)
             "--reasoning-format" -> p = p.copy(reasoningFormat = v.orEmpty())
             "--reasoning-budget" -> p = p.copy(reasoningBudget = int())
             "--chat-template" -> p = p.copy(chatTemplate = v.orEmpty())

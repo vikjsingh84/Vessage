@@ -265,9 +265,9 @@ fun Notice(text: String, error: Boolean = true, modifier: Modifier = Modifier) {
 }
 
 @Composable
-fun Segmented(options: List<Pair<String, String>>, selected: String, onSelect: (String) -> Unit, modifier: Modifier = Modifier) {
+fun Segmented(options: List<Pair<String, String>>, selected: String, onSelect: (String) -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
     val t = LocalTokens.current
-    Row(modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(t.fill).padding(2.dp)) {
+    Row(modifier.fillMaxWidth().alpha(if (enabled) 1f else .45f).clip(RoundedCornerShape(10.dp)).background(t.fill).padding(2.dp)) {
         options.forEach { (value, label) ->
             val on = value == selected
             Box(
@@ -276,7 +276,7 @@ fun Segmented(options: List<Pair<String, String>>, selected: String, onSelect: (
                     .height(32.dp)
                     .clip(RoundedCornerShape(8.dp))
                     .background(if (on) t.segment else Color.Transparent)
-                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onSelect(value) },
+                    .clickable(enabled = enabled, interactionSource = remember { MutableInteractionSource() }, indication = null) { onSelect(value) },
                 contentAlignment = Alignment.Center,
             ) { Text(label, color = t.label, fontSize = 14.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal) }
         }

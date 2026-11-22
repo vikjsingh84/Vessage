@@ -10,6 +10,10 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.vessage.app.data.AppSettings
+import com.vessage.app.data.ChatStore
+import com.vessage.app.data.ChatSummary
+import com.vessage.app.data.StoredChat
+import com.vessage.app.data.StoredMessage
 import com.vessage.app.data.Device
 import com.vessage.app.data.Downloads
 import com.vessage.app.data.Gguf
@@ -20,6 +24,8 @@ import com.vessage.app.data.ImageCodec
 import com.vessage.app.data.LocalModel
 import com.vessage.app.data.ModelStore
 import com.vessage.app.data.Profile
+import com.vessage.app.data.RemoteModel
+import com.vessage.app.data.apiBase
 import com.vessage.app.data.profileFromCommand
 import com.vessage.app.engine.ChatClient
 import com.vessage.app.engine.ChatEvent
@@ -28,18 +34,21 @@ import com.vessage.app.engine.Engine
 import com.vessage.app.engine.EngineState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.util.UUID
 import java.io.File
 
-enum class Tab { Chat, Hub, Models, Settings }
+enum class Tab { Chat, Chats, Hub, Models, Settings }
 
-class Message(val role: String, content: String = "", thinking: String = "") {
+class Message(val role: String, content: String = "", thinking: String = "", stats: String = "") {
     var content by mutableStateOf(content)
     var thinking by mutableStateOf(thinking)
-    var stats by mutableStateOf("")
+    var stats by mutableStateOf(stats)
     val images = mutableStateListOf<String>()
 }
 
@@ -92,8 +101,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         private set
     private var job: Job? = null
 
+    private val chatStore = ChatStore(app)
+    private val chatIo = Dispatchers.IO.limitedParallelism(1)
+    var chats by mutableStateOf<List<ChatSummary>>(emptyList())
+        private set
+    var chatId by mutableStateOf<String?>(null)
+        private set
+    var incognito by mutableStateOf(false)
+        private set
+
     init {
         Engine.idleMinutes = unloadIdle
+        viewModelScope.launch { chats = withContext(chatIo) { chatStore.list() } }
         viewModelScope.launch {
             snapshotFlow { Downloads.finished }.drop(1).collect {
                 refreshModels()
@@ -112,6 +131,38 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     val profile: Profile get() = profiles[activeModel] ?: Profile(model = activeModel)
+    val remotes: List<RemoteModel> get() = settings.remotes
+    val remote: RemoteModel? get() = remotes.find { it.id == settings.activeRemote }
+
+    fun saveRemote(r: RemoteModel) {
+        val clean = r.copy(name = r.name.trim(), url = r.url.trim(), key = r.key.trim(), model = r.model.trim())
+        settings.remotes = if (remotes.any { it.id == r.id }) remotes.map { if (it.id == r.id) clean else it } else remotes + clean
+    }
+
+    fun deleteRemote(r: RemoteModel) {
+        if (settings.activeRemote == r.id) stopRemote()
+        settings.remotes = remotes.filter { it.id != r.id }
+    }
+
+    fun useRemote(r: RemoteModel) {
+        stopGenerating()
+        if (engineRunning) Engine.stop(getApplication())
+        settings.activeRemote = r.id
+        tab = Tab.Chat
+    }
+
+    fun stopRemote() {
+        stopGenerating()
+        settings.activeRemote = ""
+    }
+
+    fun fetchRemoteModels(url: String, key: String, onResult: (List<String>) -> Unit) {
+        viewModelScope.launch {
+            runCatching { withContext(Dispatchers.IO) { ChatClient.models(apiBase(url), key.trim()) } }
+                .onSuccess { onResult(it); if (it.isEmpty()) notice = "That server listed no models." }
+                .onFailure { onResult(emptyList()); notice = "Could not reach the server: ${it.message ?: "unknown error"}" }
+        }
+    }
 
     fun updateProfile(p: Profile) {
         if (p.model.isBlank()) return
@@ -139,6 +190,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             }
             return
         }
+        stopRemote()
         settings.activeModel = path
         if (path !in profiles) updateProfile(Profile(model = path))
         load()
@@ -160,10 +212,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         refreshModels()
     }
 
-    fun setThinking(value: String) {
-        val wasOff = profile.thinking == "off"
-        updateProfile(profile.copy(thinking = value))
-        if (wasOff != (value == "off") && Engine.state.value is EngineState.Ready && !generating) load()
+    fun setThinkingOn(on: Boolean) {
+        if (on == (profile.effort != "off")) return
+        updateProfile(profile.copy(thinkingOn = on, thinking = profile.thinking.takeIf { it != "off" } ?: "auto"))
+        if (Engine.state.value is EngineState.Ready && !generating) load()
     }
 
     fun changeUnloadIdle(minutes: Int) {
@@ -275,6 +327,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun load() {
+        if (remote != null) stopRemote()
         if (profile.model.isBlank()) {
             notice = "Choose a model on the Models tab first."
             return
@@ -302,7 +355,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun send() {
         val text = draft
         if ((text.isBlank() && pendingImages.isEmpty()) || generating) return
-        if (pendingImages.isNotEmpty() && profile.mmproj.isBlank()) {
+        val server = remote
+        if (server == null && pendingImages.isNotEmpty() && profile.mmproj.isBlank()) {
             notice = "Add a vision projector in the model settings to send images."
             return
         }
@@ -311,16 +365,21 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         pendingImages.clear()
         draft = ""
         messages += sent
+        saveChat()
         val reply = Message("assistant")
         val online = Device.isOnline(getApplication())
         val turns = chatTurns(online)
         messages += reply
         generating = true
-        Engine.busy = true
-        Engine.touch()
+        if (server == null) {
+            Engine.busy = true
+            Engine.touch()
+        }
+        val events = if (server != null) ChatClient.stream(server.base, server.key, turns, server.effort, online, server.model, local = false)
+            else ChatClient.stream("http://127.0.0.1:${Engine.port}/v1", Engine.apiKey, turns, profile.effort, online)
         val current = viewModelScope.launch(start = CoroutineStart.LAZY) {
             try {
-                ChatClient.stream(Engine.port, Engine.apiKey, turns, profile.thinking, online).collect { e ->
+                events.collect { e ->
                     when (e) {
                         is ChatEvent.Searching -> reply.thinking += (if (reply.thinking.isNotEmpty() && !reply.thinking.endsWith("\n")) "\n" else "") + e.label + "\n"
                         is ChatEvent.Content -> reply.content += e.text
@@ -344,14 +403,65 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun finishGenerating() {
+        val wasGenerating = generating
         job = null
         generating = false
         Engine.busy = false
         Engine.touch()
+        if (wasGenerating) saveChat()
     }
 
-    fun newChat() {
+    private fun saveChat() {
+        if (incognito || messages.isEmpty()) return
+        val id = chatId ?: UUID.randomUUID().toString().also { chatId = it }
+        val title = messages.firstOrNull { it.role == "user" && it.content.isNotBlank() }?.content?.trim()?.lineSequence()?.first()?.take(80)
+            ?: "Image chat"
+        val chat = StoredChat(
+            id, title, System.currentTimeMillis(), remote?.label ?: File(profile.model).name,
+            messages.map { StoredMessage(it.role, it.content, it.thinking, it.stats, it.images.toList()) },
+        )
+        viewModelScope.launch {
+            runCatching { withContext(chatIo) { chatStore.save(chat) } }
+                .onSuccess { chats = it }
+                .onFailure { notice = "Could not save this chat." }
+        }
+    }
+
+    fun newChat(isIncognito: Boolean = false) {
         stopGenerating()
         messages.clear()
+        pendingImages.clear()
+        draft = ""
+        chatId = null
+        incognito = isIncognito
+        tab = Tab.Chat
+    }
+
+    fun openChat(id: String) {
+        stopGenerating()
+        viewModelScope.launch {
+            val chat = withContext(chatIo) { chatStore.load(id) }
+            if (chat == null) {
+                notice = "Could not open that chat."
+                return@launch
+            }
+            messages.clear()
+            chat.messages.forEach { s -> messages += Message(s.role, s.content, s.thinking, s.stats).also { it.images.addAll(s.images) } }
+            pendingImages.clear()
+            draft = ""
+            chatId = chat.id
+            incognito = false
+            tab = Tab.Chat
+        }
+    }
+
+    fun deleteChat(id: String) {
+        if (id == chatId) newChat()
+        viewModelScope.launch { chats = withContext(chatIo) { chatStore.delete(id) } }
+    }
+
+    fun deleteAllChats() {
+        if (chatId != null) newChat()
+        viewModelScope.launch { chats = withContext(chatIo) { chatStore.deleteAll() } }
     }
 }
