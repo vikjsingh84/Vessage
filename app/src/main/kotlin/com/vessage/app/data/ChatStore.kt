@@ -10,10 +10,10 @@ import java.io.File
 data class StoredMessage(val role: String, val content: String = "", val thinking: String = "", val stats: String = "", val images: List<String> = emptyList())
 
 @Serializable
-data class StoredChat(val id: String, val title: String, val updated: Long, val model: String = "", val messages: List<StoredMessage> = emptyList())
+data class StoredChat(val id: String, val title: String, val updated: Long, val model: String = "", val messages: List<StoredMessage> = emptyList(), val pinned: Boolean = false)
 
 @Serializable
-data class ChatSummary(val id: String, val title: String, val updated: Long, val model: String = "")
+data class ChatSummary(val id: String, val title: String, val updated: Long, val model: String = "", val pinned: Boolean = false)
 
 class ChatStore(context: Context) {
     private val dir = File(context.filesDir, "chats").apply { mkdirs() }
@@ -21,14 +21,20 @@ class ChatStore(context: Context) {
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
     fun list(): List<ChatSummary> =
-        runCatching { json.decodeFromString<List<ChatSummary>>(index.readText()) }.getOrDefault(emptyList()).sortedByDescending { it.updated }
+        sorted(runCatching { json.decodeFromString<List<ChatSummary>>(index.readText()) }.getOrDefault(emptyList()))
 
     fun load(id: String): StoredChat? = runCatching { json.decodeFromString<StoredChat>(file(id).readText()) }.getOrNull()
 
     @Synchronized
     fun save(chat: StoredChat): List<ChatSummary> {
         file(chat.id).writeText(json.encodeToString(chat))
-        return write(list().filter { it.id != chat.id } + ChatSummary(chat.id, chat.title, chat.updated, chat.model))
+        return write(list().filter { it.id != chat.id } + ChatSummary(chat.id, chat.title, chat.updated, chat.model, chat.pinned))
+    }
+
+    @Synchronized
+    fun update(id: String, change: (StoredChat) -> StoredChat): List<ChatSummary> {
+        val chat = load(id) ?: return list()
+        return save(change(chat))
     }
 
     @Synchronized
@@ -44,10 +50,12 @@ class ChatStore(context: Context) {
     }
 
     private fun write(chats: List<ChatSummary>): List<ChatSummary> {
-        val sorted = chats.sortedByDescending { it.updated }
+        val sorted = sorted(chats)
         index.writeText(json.encodeToString(sorted))
         return sorted
     }
+
+    private fun sorted(chats: List<ChatSummary>) = chats.sortedWith(compareByDescending<ChatSummary> { it.pinned }.thenByDescending { it.updated })
 
     private fun file(id: String) = File(dir, "$id.json")
 }

@@ -109,7 +109,7 @@ private fun Menu(vm: AppViewModel, modifier: Modifier) {
                         onClick = { open = false; vm.openChat(c.id) },
                     )
                 }
-                if (vm.chats.size > 10) MenuItem("All chats (${vm.chats.size})", Icons.Filled.DateRange) { open = false; vm.tab = Tab.Chats }
+                MenuItem("Manage chats (${vm.chats.size})", Icons.Filled.DateRange) { open = false; vm.tab = Tab.Chats }
             }
         }
     }

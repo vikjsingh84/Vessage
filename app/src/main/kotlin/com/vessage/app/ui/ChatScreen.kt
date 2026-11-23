@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -74,19 +75,11 @@ fun ChatScreen(vm: AppViewModel) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Chat", color = t.label, fontSize = 34.sp, fontWeight = FontWeight.Bold, letterSpacing = (-1.2).sp)
                 if (vm.incognito) Pill("Incognito", Tone.Purple, Modifier.padding(start = 10.dp))
+                Spacer(Modifier.weight(1f))
+                vm.chats.find { it.id == vm.chatId }?.let { ChatActions(vm, it, Modifier.padding(end = 50.dp)) }
             }
             val server = vm.remote
             if (server != null) ServerBar(vm, server) else EngineBar(vm, state)
-            if (server == null && vm.activeModel.isNotBlank()) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Thinking", color = t.secondary, fontSize = 14.sp, modifier = Modifier.weight(1f))
-                    Segmented(
-                        listOf("off" to "Off", "on" to "On"),
-                        if (vm.profile.effort == "off") "off" else "on", { vm.setThinkingOn(it == "on") }, Modifier.width(140.dp),
-                        enabled = !vm.generating && state !is EngineState.Loading,
-                    )
-                }
-            }
             Notice(vm.notice)
         }
         if (vm.messages.isEmpty()) {

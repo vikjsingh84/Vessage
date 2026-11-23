@@ -7,7 +7,7 @@ data class Profile(
     val model: String = "",
     val mmproj: String = "",
     val autoMmproj: Boolean = true,
-    val ctxSize: Int? = 10240,
+    val ctxSize: Int? = 5120,
     val batch: Int? = 512,
     val ubatch: Int? = 512,
     val threads: Int? = null,

@@ -163,7 +163,7 @@ private fun ModelRow(vm: AppViewModel, m: LocalModel) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Pill(formatBytes(m.size))
                     if (m.isProjector) Pill("Vision projector", Tone.Purple)
-                    else FitPill(fitFor(m.size, 0, (vm.profiles[path] ?: Profile()).ctxSize ?: 4096, vm.totalRam))
+                    else FitPill(fitFor(m.size, 0, (vm.profiles[path] ?: Profile()).ctxSize ?: 5120, vm.totalRam))
                     if (selected) Pill("In use", Tone.Tint)
                 }
             }

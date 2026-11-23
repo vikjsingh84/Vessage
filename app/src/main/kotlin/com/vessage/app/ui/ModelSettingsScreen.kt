@@ -122,10 +122,10 @@ fun ModelSettingsScreen(vm: AppViewModel, path: String) {
         item {
             Section("Reasoning") {
                 Choice(
-                    "Thinking level when on (switch on or off in Chat)",
-                    listOf("auto" to "Auto", "low" to "Low", "medium" to "Med", "high" to "High"),
-                    p.thinking.takeIf { it != "off" } ?: "auto",
-                ) { set(p.copy(thinking = it)) }
+                    "Thinking",
+                    listOf("off" to "Off", "auto" to "Auto", "low" to "Low", "medium" to "Med", "high" to "High"),
+                    p.effort,
+                ) { set(if (it == "off") p.copy(thinkingOn = false) else p.copy(thinkingOn = true, thinking = it)) }
                 Choice("Reasoning format (--reasoning-format)", listOf("" to "Default", "auto" to "Auto", "deepseek" to "DeepSeek", "none" to "None"), p.reasoningFormat) { set(p.copy(reasoningFormat = it)) }
                 IntSetting("Reasoning budget (--reasoning-budget)", p.reasoningBudget) { set(p.copy(reasoningBudget = it)) }
             }

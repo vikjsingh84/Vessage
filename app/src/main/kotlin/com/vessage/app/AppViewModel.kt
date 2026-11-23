@@ -212,12 +212,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         refreshModels()
     }
 
-    fun setThinkingOn(on: Boolean) {
-        if (on == (profile.effort != "off")) return
-        updateProfile(profile.copy(thinkingOn = on, thinking = profile.thinking.takeIf { it != "off" } ?: "auto"))
-        if (Engine.state.value is EngineState.Ready && !generating) load()
-    }
-
     fun changeUnloadIdle(minutes: Int) {
         settings.unloadIdle = minutes
         Engine.idleMinutes = minutes
@@ -414,11 +408,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private fun saveChat() {
         if (incognito || messages.isEmpty()) return
         val id = chatId ?: UUID.randomUUID().toString().also { chatId = it }
-        val title = messages.firstOrNull { it.role == "user" && it.content.isNotBlank() }?.content?.trim()?.lineSequence()?.first()?.take(80)
+        val saved = chats.find { it.id == id }
+        val title = saved?.title ?: messages.firstOrNull { it.role == "user" && it.content.isNotBlank() }?.content?.trim()?.lineSequence()?.first()?.take(80)
             ?: "Image chat"
         val chat = StoredChat(
             id, title, System.currentTimeMillis(), remote?.label ?: File(profile.model).name,
             messages.map { StoredMessage(it.role, it.content, it.thinking, it.stats, it.images.toList()) },
+            saved?.pinned ?: false,
         )
         viewModelScope.launch {
             runCatching { withContext(chatIo) { chatStore.save(chat) } }
@@ -453,6 +449,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             incognito = false
             tab = Tab.Chat
         }
+    }
+
+    fun renameChat(id: String, title: String) {
+        val name = title.trim().take(80)
+        if (name.isEmpty()) return
+        viewModelScope.launch { chats = withContext(chatIo) { chatStore.update(id) { it.copy(title = name) } } }
+    }
+
+    fun togglePin(id: String) {
+        viewModelScope.launch { chats = withContext(chatIo) { chatStore.update(id) { it.copy(pinned = !it.pinned) } } }
     }
 
     fun deleteChat(id: String) {

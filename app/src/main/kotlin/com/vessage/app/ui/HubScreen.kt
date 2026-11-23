@@ -95,7 +95,7 @@ private fun FileRow(vm: AppViewModel, f: HubFile) {
     val t = LocalTokens.current
     val local = remember(vm.models) { vm.models.flatMap { m -> m.parts.map { it.name } }.toSet() }
     val have = f.parts.all { p -> p.path.substringAfterLast('/') in local }
-    val ctx = (vm.profile.takeIf { it.model.isNotBlank() } ?: Profile()).ctxSize ?: 4096
+    val ctx = (vm.profile.takeIf { it.model.isNotBlank() } ?: Profile()).ctxSize ?: 5120
     Tile {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
